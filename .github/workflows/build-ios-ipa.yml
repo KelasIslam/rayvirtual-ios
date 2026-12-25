@@ -17,17 +17,15 @@ jobs:
           if [ ${#zips[@]} -gt 0 ]; then
             newest=$(printf '%s\n' "${zips[@]}" | sort -V | tail -1)
             echo "ZIP yang dipakai: $newest"
-            unzip -o "$newest"
+            unzip -o "$newest" -x '.github/*'
           else
             echo "Tidak ada ZIP, memakai source di repo apa adanya"
           fi
           ls -la
 
-      - name: List schemes
-        run: xcodebuild -list -project RayVirtual.xcodeproj
-
       - name: Build unsigned app
         run: |
+          set +e
           set -o pipefail
           xcodebuild \
             -project RayVirtual.xcodeproj \
@@ -38,12 +36,17 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
-            build 2>&1 | tee build.log || {
-              echo "===== BARIS ERROR ====="
-              grep -n "error:" build.log || tail -50 build.log
-              echo "===== AKHIR BARIS ERROR ====="
-              exit 1
-            }
+            build 2>&1 | tee build.log
+          code=${PIPESTATUS[0]}
+          echo "xcodebuild exit code: $code"
+          if [ "$code" -ne 0 ]; then
+            echo "===== BARIS ERROR ====="
+            grep -n "error:" build.log || echo "(tidak ada baris error:)"
+            echo "===== 50 BARIS TERAKHIR LOG ====="
+            tail -50 build.log
+            echo "===== AKHIR BARIS ERROR ====="
+            exit 1
+          fi
 
       - name: Upload build log if failed
         if: failure()
@@ -51,6 +54,7 @@ jobs:
         with:
           name: build-log
           path: build.log
+          if-no-files-found: ignore
 
       - name: Package IPA
         run: |
