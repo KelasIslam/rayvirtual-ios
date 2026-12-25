@@ -1,0 +1,51 @@
+name: Build Ray Virtual IPA
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Extract source zip if present
+        run: |
+          shopt -s nullglob
+          for z in *.zip; do
+            echo "Mengekstrak $z"
+            unzip -o "$z"
+          done
+          ls -la
+
+      - name: List schemes
+        run: xcodebuild -list -project RayVirtual.xcodeproj
+
+      - name: Build unsigned app
+        run: |
+          xcodebuild \
+            -project RayVirtual.xcodeproj \
+            -scheme RayVirtual \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package IPA
+        run: |
+          APP=$(find build -name "RayVirtual.app" -type d | head -1)
+          echo "App: $APP"
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          zip -r RayVirtual.ipa Payload
+          ls -lh RayVirtual.ipa
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: RayVirtual-IPA
+          path: RayVirtual.ipa
