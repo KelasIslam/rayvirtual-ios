@@ -10,13 +10,17 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Extract source zip if present
+      - name: Extract newest source zip only
         run: |
           shopt -s nullglob
-          for z in *.zip; do
-            echo "Mengekstrak $z"
-            unzip -o "$z"
-          done
+          zips=(Ray-Virtual-iOS-v*.zip)
+          if [ ${#zips[@]} -gt 0 ]; then
+            newest=$(printf '%s\n' "${zips[@]}" | sort -V | tail -1)
+            echo "ZIP yang dipakai: $newest"
+            unzip -o "$newest"
+          else
+            echo "Tidak ada ZIP, memakai source di repo apa adanya"
+          fi
           ls -la
 
       - name: List schemes
@@ -24,6 +28,7 @@ jobs:
 
       - name: Build unsigned app
         run: |
+          set -o pipefail
           xcodebuild \
             -project RayVirtual.xcodeproj \
             -scheme RayVirtual \
@@ -33,7 +38,19 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
-            build
+            build 2>&1 | tee build.log || {
+              echo "===== BARIS ERROR ====="
+              grep -n "error:" build.log || tail -50 build.log
+              echo "===== AKHIR BARIS ERROR ====="
+              exit 1
+            }
+
+      - name: Upload build log if failed
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build.log
 
       - name: Package IPA
         run: |
